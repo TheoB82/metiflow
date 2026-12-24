@@ -1,17 +1,16 @@
 import { NextResponse, type NextRequest } from 'next/server'
 import { createServerClient } from '@supabase/ssr'
-import { DEMO_COOKIE, demoToken } from '@/lib/demoAccess'
+import { DEMO_COOKIE, isDemoCookie } from '@/lib/demoAccess'
 
 // The KitchenFlow browser demo (public/app-demo, built from the app's
 // lib/main_demo.dart): every file under /app-demo is served only to someone
-// signed in with the shared demo login (/demo, lib/demoAccess.ts) or to the
+// signed in with a demo login (/demo, lib/demoAccess.ts) or to the
 // admin's own account; anyone else goes to /demo.
 const DEMO_ADMIN_EMAIL = 'tbratelis@gmail.com'
 
 export async function proxy(request: NextRequest) {
   const response = NextResponse.next({ request })
-  const hasDemoLogin =
-    request.cookies.get(DEMO_COOKIE)?.value === await demoToken()
+  const hasDemoLogin = await isDemoCookie(request.cookies.get(DEMO_COOKIE)?.value)
   const supabase = createServerClient(
     process.env.NEXT_PUBLIC_SUPABASE_URL!,
     process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!,

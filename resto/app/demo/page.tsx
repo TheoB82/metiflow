@@ -2,7 +2,7 @@
 import { useState } from 'react'
 import { Logo } from '@/components/Logo'
 
-// Sign in to the KitchenFlow app demo with the shared demo login.
+// Sign in to the KitchenFlow app demo with a demo login (lib/demoAccess.ts).
 export default function DemoLoginPage() {
   const [email, setEmail] = useState('demo@metiflow.com')
   const [password, setPassword] = useState('')
@@ -22,7 +22,8 @@ export default function DemoLoginPage() {
       setLoading(false)
       return
     }
-    window.location.assign('/app-demo/index.html')
+    const { start } = await res.json().catch(() => ({}))
+    window.location.assign(typeof start === 'string' ? start : '/app-demo/index.html')
   }
 
   return (

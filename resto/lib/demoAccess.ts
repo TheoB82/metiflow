@@ -1,6 +1,10 @@
+import { readProfileToken } from '@/lib/demoToken'
+
 // The shareable KitchenFlow demo (public/app-demo): shared logins, checked
 // here — not Supabase accounts, so they can't sign in to the real dashboard
 // or create venues. Change the general one with DEMO_EMAIL / DEMO_PASSWORD.
+// The logins made in the demo builder (Admin › Demos) live in Supabase
+// instead (lib/demoProfiles.ts); their cookie is a signed token (demoToken).
 export const DEMO_COOKIE = 'metiflow_demo'
 export const DEMO_EMAIL = (process.env.DEMO_EMAIL ?? 'demo@metiflow.com').toLowerCase()
 const DEMO_PASSWORD = process.env.DEMO_PASSWORD ?? 'Demo123'
@@ -52,9 +56,11 @@ export async function demoLogin(email: string, password: string) {
   return { token, start: login.start }
 }
 
-// Whether a demo cookie belongs to one of the logins.
+// Whether a demo cookie belongs to one of the logins, built-in or made in
+// the demo builder.
 export async function isDemoCookie(value: string | undefined): Promise<boolean> {
   if (!value) return false
+  if (await readProfileToken(value)) return true
   const sha = await sha256Hex(value)
   for (const login of LOGINS) {
     if (sha === await expectedTokenSha(login)) return true

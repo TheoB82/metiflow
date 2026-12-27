@@ -18,7 +18,8 @@ export default function DemoLoginPage() {
       body: JSON.stringify({ email, password }),
     })
     if (!res.ok) {
-      setError('Wrong email or password')
+      const { error } = await res.json().catch(() => ({}))
+      setError(typeof error === 'string' ? error : 'Wrong email or password')
       setLoading(false)
       return
     }
@@ -35,8 +36,8 @@ export default function DemoLoginPage() {
         <div className="card">
           <h1 style={{ fontSize: '1.25rem', fontWeight: 700, marginBottom: '0.25rem' }}>Try the app</h1>
           <p style={{ color: 'var(--text-2)', fontSize: '0.875rem', marginBottom: '1.5rem' }}>
-            A demo taverna in your browser: tables, counter, kitchen, bookings,
-            stock and recipes. Nothing is saved; refresh to start again.
+            The app in your browser: tables, counter, kitchen, bookings,
+            stock and takings. Nothing is saved; refresh to start again.
           </p>
           {error && <div className="error-box" style={{ marginBottom: '1rem' }}>{error}</div>}
           <form onSubmit={handleSubmit} style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>

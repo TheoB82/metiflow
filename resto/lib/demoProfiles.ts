@@ -10,6 +10,13 @@ export type DemoRow = {
   name: string
   login_email: string
   profile: Record<string, unknown>
+  // Generated, demo-only; shown to admins (supabase_demo_profiles.sql).
+  password_text: string | null
+  // A demo built into the app ('yummy-mommy') rather than from the profile.
+  builtin: string | null
+  // A venue the admin built: the demo shows it as it is now
+  // (lib/venueSnapshot.ts).
+  source_venue_id: string | null
   expires_at: string | null
   disabled: boolean
   created_at: string
@@ -18,9 +25,9 @@ export type DemoRow = {
   open_count: number
 }
 
-// Every column but the password's.
+// Every column but the password hash, for the admin's list.
 export const DEMO_COLUMNS =
-  'id, slug, name, login_email, profile, expires_at, disabled, created_at, updated_at, last_opened_at, open_count'
+  'id, slug, name, login_email, password_text, builtin, source_venue_id, profile, expires_at, disabled, created_at, updated_at, last_opened_at, open_count'
 
 // A prospect's login is <slug>@demo.metiflow.com: a name, not a mailbox.
 export const DEMO_LOGIN_DOMAIN = 'demo.metiflow.com'

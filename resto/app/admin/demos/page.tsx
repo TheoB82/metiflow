@@ -6,8 +6,9 @@ import { Logo } from '@/components/Logo'
 import { COURSES, csvToMenuText, menuToText, parseMenuText, type DemoSection } from '@/lib/demoMenu'
 
 // Admin › Demos: browser demos for prospects (DESIGN_DEMO_BUILDER.md). Each
-// has its own login; the demo app builds the prospect's venue from the
-// profile made here. API: /api/admin/demos.
+// has its own login. A demo is either one of the venues built in the super
+// admin account (it shows that venue as it is, and follows edits to it) or
+// a menu typed here. API: /api/admin/demos.
 
 type Profile = {
   name?: string
@@ -31,12 +32,17 @@ type Demo = {
   name: string
   login_email: string
   profile: Profile
+  password_text: string | null
+  builtin: string | null
+  source_venue_id: string | null
   expires_at: string | null
   disabled: boolean
   created_at: string
   last_opened_at: string | null
   open_count: number
 }
+
+type Venue = { id: string; name: string; currency: string | null; enable_table_service: boolean | null }
 
 const COUNTRIES = [
   { code: 'GB', label: 'United Kingdom', currency: 'GBP', vat: 20, locale: 'en' },
@@ -50,6 +56,8 @@ const in30Days = () => new Date(Date.now() + 30 * 86_400_000).toISOString().slic
 // The editor's form: profile fields as the admin types them.
 type Form = {
   id?: string
+  // One of the super admin account's venues ('' = the menu typed here).
+  venueId: string
   name: string
   country: string
   currency: string
@@ -72,6 +80,7 @@ function formFrom(d: Partial<Demo> | null, copy = false): Form {
   const c = COUNTRIES.find(x => x.code === p.country) ?? COUNTRIES[0]
   return {
     id: copy ? undefined : d?.id,
+    venueId: d?.source_venue_id ?? '',
     name: copy ? `${d?.name ?? ''} (copy)` : d?.name ?? '',
     country: c.code,
     currency: p.currency ?? c.currency,
@@ -127,11 +136,23 @@ const link = { background: 'none', border: 'none', color: 'var(--brand)', cursor
 export default function AdminDemosPage() {
   const router = useRouter()
   const [demos, setDemos] = useState<Demo[]>([])
+  const [venues, setVenues] = useState<Venue[]>([])
+  const [general, setGeneral] = useState<{ email: string; password: string } | null>(null)
+  // A login copied to the clipboard, for a moment's "Copied".
+  const [copied, setCopied] = useState('')
   const [loading, setLoading] = useState(true)
   const [form, setForm] = useState<Form | null>(null)
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
-  // A new or reset password, shown once.
+  // What to send a prospect: the sign-in page, email and password.
+  function copyLogin(key: string, email: string, password: string | null) {
+    navigator.clipboard.writeText(
+      `${window.location.origin}/demo\nEmail: ${email}${password ? `\nPassword: ${password}` : ''}`)
+    setCopied(key)
+    setTimeout(() => setCopied(c => (c === key ? '' : c)), 1500)
+  }
+
+  // A new or reset password, just made.
   const [shown, setShown] = useState<{ demo: Demo; password: string } | null>(null)
 
   // Bumped to reload the list after a change.
@@ -144,6 +165,8 @@ export default function AdminDemosPage() {
       if (res.status === 401) { router.push('/login'); return }
       const json = await res.json()
       setDemos(json.demos ?? [])
+      setVenues(json.venues ?? [])
+      setGeneral(json.general ?? null)
       setLoading(false)
     }
     fetchDemos()
@@ -155,11 +178,16 @@ export default function AdminDemosPage() {
   async function save() {
     if (!form || !parsed) return
     if (!form.name.trim()) { setError('Give the demo a name'); return }
-    if (!dishCount) { setError('The menu needs at least one dish'); return }
+    if (!form.venueId && !dishCount) { setError('The menu needs at least one dish'); return }
     setSaving(true); setError('')
     const body = {
       name: form.name.trim(),
-      profile: profileFrom(form, parsed.sections),
+      // A linked demo takes everything but how busy it is from the venue.
+      profile: form.venueId
+        ? { name: form.name.trim(), ordersPerDay: parseInt(form.ordersPerDay, 10) || 40,
+            openDays: form.openDays.slice().sort(), hours: { from: form.from, until: form.until } }
+        : profileFrom(form, parsed.sections),
+      source_venue_id: form.venueId || null,
       expires_at: form.expires ? new Date(`${form.expires}T23:59:59`).toISOString() : null,
     }
     const res = await fetch(form.id ? `/api/admin/demos/${form.id}` : '/api/admin/demos', {
@@ -197,6 +225,13 @@ export default function AdminDemosPage() {
     setError(warnings.slice(0, 3).join(' · '))
   }
 
+  const venueName = (id: string | null) => venues.find(v => v.id === id)?.name
+  // A demo made from one of the venues: its name, the venue's.
+  const fromVenue = (v: Venue) => {
+    setError('')
+    setForm({ ...formFrom(null), venueId: v.id, name: v.name })
+  }
+
   const status = (d: Demo) =>
     d.disabled ? ['Off', '#fee2e2', '#b91c1c']
       : d.expires_at && new Date(d.expires_at) < new Date() ? ['Ended', '#f3f4f6', '#6b7280']
@@ -232,7 +267,7 @@ export default function AdminDemosPage() {
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '1rem' }}>
           <div>
             <h1 style={{ fontSize: '1.25rem', fontWeight: 700 }}>Demos</h1>
-            <p style={small}>A browser demo of the app for a prospect, with their own menu and login.</p>
+            <p style={small}>A browser demo of the app for a prospect, with its own login.</p>
           </div>
           <button className="btn-primary" style={{ width: 'auto', padding: '0.5rem 1rem' }}
             onClick={() => { setError(''); setForm(formFrom(null)) }}>
@@ -243,7 +278,7 @@ export default function AdminDemosPage() {
         {shown && (
           <div className="card" style={{ marginBottom: '1rem', borderColor: 'var(--brand)' }}>
             <div style={{ fontWeight: 700, marginBottom: 6 }}>Login for {shown.demo.name}</div>
-            <div style={small}>Send these to the prospect. The password is shown only now.</div>
+            <div style={small}>Send these to the prospect. The password stays on this page too.</div>
             <pre style={{ background: 'var(--surface-2)', padding: '0.75rem', borderRadius: 8, marginTop: 8, fontSize: '0.875rem', whiteSpace: 'pre-wrap' }}>
 {`${window.location.origin}/demo
 Email: ${shown.demo.login_email}
@@ -259,6 +294,34 @@ Password: ${shown.password}`}
           </div>
         )}
 
+        {venues.length > 0 && (
+          <div className="card" style={{ marginBottom: '1rem' }}>
+            <div style={{ fontWeight: 700 }}>Your venues</div>
+            <div style={{ ...small, marginBottom: 10 }}>
+              The venues in the super admin account. A demo made from one shows its menu, options,
+              stations and floor plan as they are, and follows your edits to it (the next time the
+              demo is opened). Sales, orders and bookings in the demo are made up.
+            </div>
+            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
+              {venues.map(v => {
+                const linked = demos.filter(d => d.source_venue_id === v.id).length
+                return (
+                  <div key={v.id} style={{
+                    border: '1px solid var(--border)', borderRadius: 8, padding: '0.5rem 0.75rem',
+                    display: 'flex', alignItems: 'center', gap: 10,
+                  }}>
+                    <div>
+                      <div style={{ fontWeight: 600, fontSize: '0.875rem' }}>{v.name}</div>
+                      <div style={small}>{v.currency ?? '—'}{linked ? ` · ${linked} demo${linked > 1 ? 's' : ''}` : ''}</div>
+                    </div>
+                    <button style={link} onClick={() => fromVenue(v)}>Make demo</button>
+                  </div>
+                )
+              })}
+            </div>
+          </div>
+        )}
+
         {demos.length === 0 ? (
           <div className="card" style={{ textAlign: 'center', padding: '3rem', color: 'var(--text-3)' }}>
             No demos yet.
@@ -268,11 +331,34 @@ Password: ${shown.password}`}
             <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '0.875rem' }}>
               <thead>
                 <tr style={{ textAlign: 'left', color: 'var(--text-3)', fontSize: '0.75rem' }}>
-                  {['Demo', 'Login', 'Ends', 'Last opened', 'Status', ''].map(h =>
+                  {['Demo', 'Login and password', 'Ends', 'Last opened', 'Status', ''].map(h =>
                     <th key={h} style={{ padding: '0.75rem 1rem', fontWeight: 600 }}>{h}</th>)}
                 </tr>
               </thead>
               <tbody>
+                {general && (
+                  <tr style={{ borderTop: '1px solid var(--border)' }}>
+                    <td style={{ padding: '0.75rem 1rem' }}>
+                      <div style={{ fontWeight: 700 }}>General demo</div>
+                      <div style={small}>Taverna Aegean · built in</div>
+                    </td>
+                    <td style={{ padding: '0.75rem 1rem', ...small }}>
+                      <div>{general.email}</div>
+                      <div style={{ fontFamily: 'ui-monospace, monospace', color: 'var(--text)' }}>{general.password}</div>
+                      <button style={link} onClick={() => copyLogin('general', general.email, general.password)}>
+                        {copied === 'general' ? 'Copied' : 'Copy login'}
+                      </button>
+                    </td>
+                    <td style={{ padding: '0.75rem 1rem', ...small }}>Never</td>
+                    <td style={{ padding: '0.75rem 1rem', ...small }}>—</td>
+                    <td style={{ padding: '0.75rem 1rem' }}>
+                      <span style={{ fontSize: '0.75rem', fontWeight: 600, padding: '2px 8px', borderRadius: 99, background: '#dcfce7', color: '#15803d' }}>Live</span>
+                    </td>
+                    <td style={{ padding: '0.75rem 1rem', ...small }}>
+                      <a style={link} href="/app-demo/index.html" target="_blank" rel="noreferrer">Open</a>
+                    </td>
+                  </tr>
+                )}
                 {demos.map(d => {
                   const [label, bg, fg] = status(d)
                   const dishes = (d.profile.sections ?? []).reduce((n, s) => n + s.items.length, 0)
@@ -280,9 +366,21 @@ Password: ${shown.password}`}
                     <tr key={d.id} style={{ borderTop: '1px solid var(--border)' }}>
                       <td style={{ padding: '0.75rem 1rem' }}>
                         <div style={{ fontWeight: 700 }}>{d.name}</div>
-                        <div style={small}>{d.profile.country ?? '—'} · {dishes} dishes · {d.profile.stores?.length ?? 1} store{(d.profile.stores?.length ?? 1) > 1 ? 's' : ''}</div>
+                        <div style={small}>
+                          {d.source_venue_id
+                            ? `Your venue ${venueName(d.source_venue_id) ?? d.source_venue_id} · as it is now`
+                            : <>{d.profile.country ?? '—'} · {d.builtin ? 'built in' : `${dishes} dishes`} · {d.profile.stores?.length ?? 1} store{(d.profile.stores?.length ?? 1) > 1 ? 's' : ''}</>}
+                        </div>
                       </td>
-                      <td style={{ padding: '0.75rem 1rem', ...small }}>{d.login_email}</td>
+                      <td style={{ padding: '0.75rem 1rem', ...small }}>
+                        <div>{d.login_email}</div>
+                        <div style={{ fontFamily: 'ui-monospace, monospace', color: 'var(--text)' }}>
+                          {d.password_text ?? 'not recorded: use New password'}
+                        </div>
+                        <button style={link} onClick={() => copyLogin(d.id, d.login_email, d.password_text)}>
+                          {copied === d.id ? 'Copied' : 'Copy login'}
+                        </button>
+                      </td>
                       <td style={{ padding: '0.75rem 1rem', ...small }}>{d.expires_at ? fmt(d.expires_at).slice(0, 6) : 'Never'}</td>
                       <td style={{ padding: '0.75rem 1rem', ...small }}>
                         {fmt(d.last_opened_at)}{d.open_count ? ` · ${d.open_count}×` : ''}
@@ -293,8 +391,10 @@ Password: ${shown.password}`}
                       <td style={{ padding: '0.75rem 1rem', whiteSpace: 'nowrap' }}>
                         <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap' }}>
                           <a style={link} href={`/api/admin/demos/${d.id}/open`} target="_blank" rel="noreferrer">Open</a>
-                          <button style={link} onClick={() => { setError(''); setForm(formFrom(d)) }}>Edit</button>
-                          <button style={link} onClick={() => { setError(''); setForm(formFrom(d, true)) }}>Copy</button>
+                          {!d.builtin && <>
+                            <button style={link} onClick={() => { setError(''); setForm(formFrom(d)) }}>Edit</button>
+                            <button style={link} onClick={() => { setError(''); setForm(formFrom(d, true)) }}>Copy</button>
+                          </>}
                           <button style={link} onClick={() => patch(d, { resetPassword: true })}>New password</button>
                           <button style={link} onClick={() => patch(d, { disabled: !d.disabled })}>{d.disabled ? 'Turn on' : 'Turn off'}</button>
                           <button style={{ ...link, color: '#b91c1c' }} onClick={() => remove(d)}>Delete</button>
@@ -321,9 +421,35 @@ Password: ${shown.password}`}
 
             <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.875rem' }}>
               <div className="field" style={{ gridColumn: '1 / -1' }}>
+                <label>Built from</label>
+                <select value={form.venueId} onChange={e => {
+                  const v = venues.find(x => x.id === e.target.value)
+                  setForm({ ...form, venueId: e.target.value, name: v && !form.name.trim() ? v.name : form.name })
+                }}>
+                  {venues.map(v => <option key={v.id} value={v.id}>Your venue: {v.name} (stays in step with it)</option>)}
+                  <option value="">A menu typed here</option>
+                </select>
+              </div>
+              <div className="field" style={{ gridColumn: '1 / -1' }}>
                 <label>Business name</label>
                 <input value={form.name} onChange={e => setForm({ ...form, name: e.target.value })} placeholder="Oka Tapasu" />
               </div>
+              {form.venueId ? (<>
+                <div className="field">
+                  <label>Demo ends</label>
+                  <input type="date" value={form.expires} onChange={e => setForm({ ...form, expires: e.target.value })} />
+                </div>
+                <div className="field">
+                  <label>About how many orders a day (made up)</label>
+                  <input value={form.ordersPerDay} inputMode="numeric" onChange={e => setForm({ ...form, ordersPerDay: e.target.value })} />
+                </div>
+                <div style={{ ...small, gridColumn: '1 / -1', lineHeight: 1.6 }}>
+                  The menu, option groups, stations, courses, floor plan, opening hours, currency, VAT and
+                  settings come from {venueName(form.venueId) ?? 'the venue'} each time the demo opens:
+                  change them in the app and the demo follows. Staff, customers, orders and stock are never
+                  shown; the demo makes up two weeks of sales and a service in progress.
+                </div>
+              </>) : (<>
               <div className="field">
                 <label>Country</label>
                 <select value={form.country} onChange={e => {
@@ -433,6 +559,7 @@ Password: ${shown.password}`}
                   </p>
                 </details>
               </div>
+              </>)}
             </div>
 
             <div style={{ display: 'flex', gap: 12, marginTop: '1.25rem' }}>

@@ -1,11 +1,12 @@
 import { NextResponse } from 'next/server'
 import { adminEmail } from '@/lib/admin'
 import { DEMO_COLUMNS, db, hashPassword, newPassword } from '@/lib/demoProfiles'
+import { isSourceVenue } from '@/lib/venueSnapshot'
 
 // One demo in the demo builder: edit, switch off/on, new password, delete.
 // Admin only.
 
-// { name?, profile?, expires_at?, disabled?, resetPassword? }
+// { name?, profile?, expires_at?, disabled?, resetPassword?, source_venue_id? }
 export async function PATCH(request: Request, ctx: { params: Promise<{ id: string }> }) {
   if (!(await adminEmail())) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
   const { id } = await ctx.params
@@ -17,10 +18,18 @@ export async function PATCH(request: Request, ctx: { params: Promise<{ id: strin
   if (typeof body.profile === 'object' && body.profile !== null) change.profile = body.profile
   if ('expires_at' in body) change.expires_at = body.expires_at || null
   if (typeof body.disabled === 'boolean') change.disabled = body.disabled
+  if ('source_venue_id' in body) {
+    const venueId = typeof body.source_venue_id === 'string' && body.source_venue_id
+      ? body.source_venue_id : null
+    if (venueId && !(await isSourceVenue(db(), venueId))) {
+      return NextResponse.json({ error: 'That venue is not one of the demo venues' }, { status: 400 })
+    }
+    change.source_venue_id = venueId
+  }
   let password: string | undefined
   if (body.resetPassword === true) {
     password = newPassword()
-    Object.assign(change, await hashPassword(password))
+    Object.assign(change, await hashPassword(password), { password_text: password })
   }
 
   const { data, error } = await db()

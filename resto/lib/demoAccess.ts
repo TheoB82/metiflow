@@ -18,16 +18,14 @@ type DemoLogin = {
   start: string
 } & ({ password: string } | { tokenSha256: string })
 
+// Yummy Mommy's login moved to the demo builder (a demo_profiles row with
+// builtin = 'yummy-mommy') so its password shows on Admin › Demos.
 const LOGINS: DemoLogin[] = [
   { email: DEMO_EMAIL, password: DEMO_PASSWORD, start: '/app-demo/index.html' },
-  // Yummy Mommy (delivery-only chain, Greece): their stores, December menu
-  // and Meal Pass (main_demo.dart, ?venue=yummy-mommy).
-  {
-    email: 'yummymommy@metiflow.com',
-    tokenSha256: '5a33dd2580af9ba957e5de9e8c5d30d6e98577bd25ae1a350315ff505e25f9e1',
-    start: '/app-demo/index.html?venue=yummy-mommy',
-  },
 ]
+
+// The general demo's login, for Admin › Demos (server only).
+export const GENERAL_DEMO_LOGIN = { email: DEMO_EMAIL, password: DEMO_PASSWORD }
 
 async function sha256Hex(text: string): Promise<string> {
   const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text))

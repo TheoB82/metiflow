@@ -18,7 +18,9 @@ export async function GET() {
   if (error) return NextResponse.json({ error: error.message }, { status: 500 })
   // The venues of the super admin account, to make demos from.
   const venues = await sourceVenues(supabase).catch(() => [])
-  return NextResponse.json({ demos: data, venues, general: GENERAL_DEMO_LOGIN, loginDomain: DEMO_LOGIN_DOMAIN },
+  // Per demo: visits, time on screen, the last visit, sign-in attempts.
+  const { data: activity } = await supabase.rpc('demo_activity')
+  return NextResponse.json({ demos: data, venues, activity: activity ?? [], general: GENERAL_DEMO_LOGIN, loginDomain: DEMO_LOGIN_DOMAIN },
     { headers: { 'Cache-Control': 'no-store' } })
 }
 

@@ -4,6 +4,7 @@ import { useRouter } from 'next/navigation'
 import { createClient } from '@/lib/supabase'
 import { Logo } from '@/components/Logo'
 import { GetTheApp } from '@/components/GetTheApp'
+import { AdminLink } from '@/components/AdminLink'
 
 type Venue = {
   id: string
@@ -88,6 +89,7 @@ export default function DashboardPage() {
       }}>
         <Logo size={32} compact />
         <div style={{ flex: 1 }} />
+        <AdminLink />
         <span style={{ fontSize: '0.875rem', color: 'var(--text-2)' }}>{userEmail}</span>
         <button onClick={signOut} style={{
           fontSize: '0.875rem', color: 'var(--text-2)', background: 'none',

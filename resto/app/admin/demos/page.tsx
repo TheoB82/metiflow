@@ -44,6 +44,28 @@ type Demo = {
 
 type Venue = { id: string; name: string; currency: string | null; enable_table_service: boolean | null }
 
+// Per demo (public.demo_activity()): did the prospect sign in, and how long
+// did they stay.
+type Activity = {
+  demo_id: string
+  visits: number
+  seconds: number
+  last_started: string | null
+  last_seconds: number | null
+  last_device: string | null
+  signins_ok: number
+  signins_failed: number
+  last_failed: string | null
+}
+
+// 0 → "under a minute", 4380 → "1 h 13 min".
+function duration(seconds: number): string {
+  const m = Math.round(seconds / 60)
+  if (m < 1) return 'under a minute'
+  if (m < 60) return `${m} min`
+  return `${Math.floor(m / 60)} h${m % 60 ? ` ${m % 60} min` : ''}`
+}
+
 const COUNTRIES = [
   { code: 'GB', label: 'United Kingdom', currency: 'GBP', vat: 20, locale: 'en' },
   { code: 'GR', label: 'Greece', currency: 'EUR', vat: 24, locale: 'el' },
@@ -137,6 +159,7 @@ export default function AdminDemosPage() {
   const router = useRouter()
   const [demos, setDemos] = useState<Demo[]>([])
   const [venues, setVenues] = useState<Venue[]>([])
+  const [activity, setActivity] = useState<Record<string, Activity>>({})
   const [general, setGeneral] = useState<{ email: string; password: string } | null>(null)
   // A login copied to the clipboard, for a moment's "Copied".
   const [copied, setCopied] = useState('')
@@ -166,6 +189,7 @@ export default function AdminDemosPage() {
       const json = await res.json()
       setDemos(json.demos ?? [])
       setVenues(json.venues ?? [])
+      setActivity(Object.fromEntries(((json.activity ?? []) as Activity[]).map(a => [a.demo_id, a])))
       setGeneral(json.general ?? null)
       setLoading(false)
     }
@@ -331,7 +355,7 @@ Password: ${shown.password}`}
             <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '0.875rem' }}>
               <thead>
                 <tr style={{ textAlign: 'left', color: 'var(--text-3)', fontSize: '0.75rem' }}>
-                  {['Demo', 'Login and password', 'Ends', 'Last opened', 'Status', ''].map(h =>
+                  {['Demo', 'Login and password', 'Ends', 'Visits', 'Status', ''].map(h =>
                     <th key={h} style={{ padding: '0.75rem 1rem', fontWeight: 600 }}>{h}</th>)}
                 </tr>
               </thead>
@@ -383,7 +407,7 @@ Password: ${shown.password}`}
                       </td>
                       <td style={{ padding: '0.75rem 1rem', ...small }}>{d.expires_at ? fmt(d.expires_at).slice(0, 6) : 'Never'}</td>
                       <td style={{ padding: '0.75rem 1rem', ...small }}>
-                        {fmt(d.last_opened_at)}{d.open_count ? ` · ${d.open_count}×` : ''}
+                        <Visits a={activity[d.id]} />
                       </td>
                       <td style={{ padding: '0.75rem 1rem' }}>
                         <span style={{ fontSize: '0.75rem', fontWeight: 600, padding: '2px 8px', borderRadius: 99, background: bg, color: fg }}>{label}</span>
@@ -569,6 +593,30 @@ Password: ${shown.password}`}
               <button className="btn-outline" style={{ width: 'auto', padding: '0.625rem 1.25rem' }} onClick={() => setForm(null)}>Cancel</button>
             </div>
           </div>
+        </div>
+      )}
+    </div>
+  )
+}
+
+// What the prospect did: visits and time on screen, the last visit, and
+// sign-in attempts that failed (a wrong password, or after the demo ended).
+function Visits({ a }: { a: Activity | undefined }) {
+  if (!a || (!a.visits && !a.signins_failed)) return <span>Not opened yet</span>
+  return (
+    <div style={{ lineHeight: 1.5 }}>
+      {a.visits > 0 && <>
+        <div style={{ color: 'var(--text)' }}>
+          {a.visits} visit{a.visits > 1 ? 's' : ''} · {duration(a.seconds)} in all
+        </div>
+        <div>
+          Last {fmt(a.last_started)}, {duration(a.last_seconds ?? 0)}
+          {a.last_device ? ` on a ${a.last_device}` : ''}
+        </div>
+      </>}
+      {a.signins_failed > 0 && (
+        <div style={{ color: '#b45309' }}>
+          {a.signins_failed} failed sign-in{a.signins_failed > 1 ? 's' : ''}, last {fmt(a.last_failed)}
         </div>
       )}
     </div>

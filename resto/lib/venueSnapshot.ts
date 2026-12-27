@@ -85,10 +85,10 @@ export async function readVenueSnapshot(
 }
 
 // The venues demos can be made from: those of the accounts in
-// public.demo_source_accounts (the admin's super admin account).
+// public.super_admins (the admin's super admin account).
 export async function sourceVenues(supabase: SupabaseClient) {
   const { data: accounts, error } = await supabase
-    .from('demo_source_accounts').select('user_id')
+    .from('super_admins').select('user_id')
   if (error) throw new Error(error.message)
   const owners = (accounts ?? []).map(a => a.user_id as string)
   if (owners.length === 0) return []

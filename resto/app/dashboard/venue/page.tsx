@@ -3,6 +3,7 @@ import { useEffect, useState, Suspense } from 'react'
 import { useRouter, useSearchParams } from 'next/navigation'
 import { createClient } from '@/lib/supabase'
 import { Logo } from '@/components/Logo'
+import { AdminLink } from '@/components/AdminLink'
 import { HoursEditor } from '@/components/HoursEditor'
 import { defaultHours, parseHours, encodeHours, type Hours } from '@/lib/openingHours'
 import { mergeVenueSettings } from '@/lib/venueSettings'
@@ -246,6 +247,8 @@ export default function VenueEditPage() {
         <a href="/dashboard" style={{ fontSize: '0.875rem', color: 'var(--text-2)', textDecoration: 'none' }}>Dashboard</a>
         <span style={{ color: 'var(--text-3)', fontSize: '0.875rem' }}>›</span>
         <span style={{ fontSize: '0.875rem', color: 'var(--text)' }}>Edit venue</span>
+        <div style={{ flex: 1 }} />
+        <AdminLink />
       </header>
 
       <main style={{ maxWidth: 620, margin: '0 auto', padding: '2rem 1.5rem' }}>

@@ -21,7 +21,12 @@ export async function PATCH(request: Request, ctx: { params: Promise<{ id: strin
   if ('source_venue_id' in body) {
     const venueId = typeof body.source_venue_id === 'string' && body.source_venue_id
       ? body.source_venue_id : null
-    if (venueId && !(await isSourceVenue(db(), venueId))) {
+    // The venue it's linked to now may be in another account (a
+    // standalone demo account): keeping that link is fine.
+    const { data: current } = await db()
+      .from('demo_profiles').select('source_venue_id').eq('id', id).maybeSingle()
+    if (venueId && venueId !== current?.source_venue_id &&
+        !(await isSourceVenue(db(), venueId))) {
       return NextResponse.json({ error: 'That venue is not one of the demo venues' }, { status: 400 })
     }
     change.source_venue_id = venueId

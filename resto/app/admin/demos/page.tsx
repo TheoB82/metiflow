@@ -42,7 +42,8 @@ type Demo = {
   open_count: number
 }
 
-type Venue = { id: string; name: string; currency: string | null; enable_table_service: boolean | null }
+// own: false — a venue in another account that a demo is linked to.
+type Venue = { id: string; name: string; currency: string | null; enable_table_service: boolean | null; own?: boolean }
 
 // Per demo (public.demo_activity()): did the prospect sign in, and how long
 // did they stay.
@@ -327,7 +328,7 @@ Password: ${shown.password}`}
               demo is opened). Sales, orders and bookings in the demo are made up.
             </div>
             <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
-              {venues.map(v => {
+              {venues.filter(v => v.own !== false).map(v => {
                 const linked = demos.filter(d => d.source_venue_id === v.id).length
                 return (
                   <div key={v.id} style={{
@@ -392,7 +393,7 @@ Password: ${shown.password}`}
                         <div style={{ fontWeight: 700 }}>{d.name}</div>
                         <div style={small}>
                           {d.source_venue_id
-                            ? `Your venue ${venueName(d.source_venue_id) ?? d.source_venue_id} · as it is now`
+                            ? `${venues.find(v => v.id === d.source_venue_id)?.own === false ? 'Venue' : 'Your venue'} ${venueName(d.source_venue_id) ?? d.source_venue_id}${venues.find(v => v.id === d.source_venue_id)?.own === false ? ' (its own account)' : ''} · as it is now`
                             : <>{d.profile.country ?? '—'} · {d.builtin ? 'built in' : `${dishes} dishes`} · {d.profile.stores?.length ?? 1} store{(d.profile.stores?.length ?? 1) > 1 ? 's' : ''}</>}
                         </div>
                       </td>
@@ -450,7 +451,7 @@ Password: ${shown.password}`}
                   const v = venues.find(x => x.id === e.target.value)
                   setForm({ ...form, venueId: e.target.value, name: v && !form.name.trim() ? v.name : form.name })
                 }}>
-                  {venues.map(v => <option key={v.id} value={v.id}>Your venue: {v.name} (stays in step with it)</option>)}
+                  {venues.map(v => <option key={v.id} value={v.id}>{v.own === false ? `${v.name}, its own account` : `Your venue: ${v.name}`} (stays in step with it)</option>)}
                   <option value="">A menu typed here</option>
                 </select>
               </div>

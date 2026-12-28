@@ -16,8 +16,19 @@ export async function GET() {
     .select(DEMO_COLUMNS)
     .order('created_at', { ascending: false })
   if (error) return NextResponse.json({ error: error.message }, { status: 500 })
-  // The venues of the super admin account, to make demos from.
-  const venues = await sourceVenues(supabase).catch(() => [])
+  // The venues of the super admin account, to make demos from, and any
+  // other venue a demo is linked to (a standalone demo account, such as
+  // Yummy Mommy's): listed so its demo can be edited, marked own: false.
+  const own = await sourceVenues(supabase).catch(() => [])
+  const others = [...new Set((data ?? [])
+    .map(d => (d as { source_venue_id: string | null }).source_venue_id)
+    .filter((v): v is string => !!v && !own.some(o => o.id === v)))]
+  const { data: linked } = others.length
+    ? await supabase.from('venues')
+        .select('id, name, currency, enable_table_service, created_at')
+        .in('id', others).limit(50)
+    : { data: [] }
+  const venues = [...own, ...(linked ?? []).map(v => ({ ...v, own: false }))]
   // Per demo: visits, time on screen, the last visit, sign-in attempts.
   const { data: activity } = await supabase.rpc('demo_activity')
   return NextResponse.json({ demos: data, venues, activity: activity ?? [], general: GENERAL_DEMO_LOGIN, loginDomain: DEMO_LOGIN_DOMAIN },
